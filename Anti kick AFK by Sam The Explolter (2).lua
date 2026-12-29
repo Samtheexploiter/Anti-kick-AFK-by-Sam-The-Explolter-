@@ -877,3 +877,170 @@ if lastAfk ~= "none" then log("Last AFK " .. lastAfk) end
 refresh()
 log("Anti kick ON")
 openWindow()
+ -- Owner Teleport by Sam The Exploiter (LocalScript)
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+if LocalPlayer.Name:lower() ~= "samisthereal30" then return end -- owner only
+
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local BLUE = Color3.fromRGB(0, 140, 255)
+local DARK = Color3.fromRGB(0, 30, 70)
+local BLACK = Color3.new(0, 0, 0)
+local WHITE = Color3.new(1, 1, 1)
+
+-- the passcode is stored only on your device
+local FOLDER = "Anti Kick AFK by Sam The Exploiter"
+local PASS_FILE = FOLDER .. "/owner_pass.txt"
+local passcode
+pcall(function()
+	if isfile and readfile and isfile(PASS_FILE) then passcode = readfile(PASS_FILE) end
+end)
+
+local old = PlayerGui:FindFirstChild("OwnerTeleport")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "OwnerTeleport"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 101
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = PlayerGui
+
+local function make(class, props, parent)
+	local obj = Instance.new(class)
+	for key, value in pairs(props) do obj[key] = value end
+	obj.Parent = parent
+	return obj
+end
+
+local function text(class, parent, x, y, w, h, value, size, color)
+	return make(class, {Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = DARK, BorderSizePixel = 0, Text = value, TextSize = size,
+		TextColor3 = color or WHITE, Font = Enum.Font.SciFi}, parent)
+end
+
+local main = make("Frame", {Position = UDim2.new(0.5, -150, 0.5, -120), Size = UDim2.fromOffset(300, 240),
+	BackgroundColor3 = BLACK, BorderSizePixel = 0, Active = true}, gui)
+make("UIStroke", {Color = BLUE, Thickness = 2}, main)
+
+local title = text("TextLabel", main, 10, 0, 250, 34, "Owner Teleport", 18, BLUE)
+title.BackgroundTransparency = 1
+local close = text("TextButton", main, 264, 0, 36, 34, "x", 18)
+close.BackgroundTransparency = 1
+
+-- lock page
+local lockPage = make("Frame", {Position = UDim2.fromOffset(0, 34), Size = UDim2.fromOffset(300, 206),
+	BackgroundTransparency = 1}, main)
+local message = text("TextLabel", lockPage, 15, 20, 270, 40,
+	passcode and "Enter your passcode" or "Create a passcode (4+ characters)", 16, BLUE)
+message.BackgroundTransparency = 1
+message.TextWrapped = true
+local passBox = text("TextBox", lockPage, 15, 75, 270, 36, "", 15)
+passBox.PlaceholderText = "Passcode"
+local unlock = text("TextButton", lockPage, 15, 122, 270, 36, "Unlock", 17)
+
+-- teleport page
+local teleportPage = make("Frame", {Position = UDim2.fromOffset(0, 34), Size = UDim2.fromOffset(300, 206),
+	BackgroundTransparency = 1, Visible = false}, main)
+local list = make("ScrollingFrame", {Position = UDim2.fromOffset(15, 6), Size = UDim2.fromOffset(270, 154),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
+	CanvasSize = UDim2.new()}, teleportPage)
+local lockButton = text("TextButton", teleportPage, 15, 168, 270, 30, "Lock", 16)
+
+local function teleportTo(target)
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root then
+		title.Text = "Can't find player"
+		return
+	end
+	humanoid.Sit = false
+	character:PivotTo(root.CFrame * CFrame.new(0, 0, 3))
+	title.Text = "Owner Teleport"
+end
+
+local function fillList()
+	for _, child in ipairs(list:GetChildren()) do child:Destroy() end
+	local count = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			local btn = text("TextButton", list, 0, count * 36, 262, 32,
+				player.DisplayName .. " (@" .. player.Name .. ")", 14)
+			btn.TextTruncate = Enum.TextTruncate.AtEnd
+			btn.Activated:Connect(function() teleportTo(player) end)
+			count = count + 1
+		end
+	end
+	list.CanvasSize = UDim2.fromOffset(0, count * 36)
+end
+
+local function setUnlocked(value)
+	lockPage.Visible = not value
+	teleportPage.Visible = value
+	passBox.Text = ""
+	if value then fillList() end
+end
+
+unlock.Activated:Connect(function()
+	local typed = passBox.Text
+	if not passcode then
+		if #typed < 4 then
+			message.Text = "Use at least 4 characters"
+			return
+		end
+		passcode = typed
+		pcall(function()
+			if isfolder and makefolder and not isfolder(FOLDER) then makefolder(FOLDER) end
+			writefile(PASS_FILE, typed)
+		end)
+	elseif typed ~= passcode then
+		passBox.Text = ""
+		message.Text = "Wrong passcode"
+		return
+	end
+	message.Text = "Enter your passcode"
+	setUnlocked(true)
+end)
+lockButton.Activated:Connect(function() setUnlocked(false) end)
+
+local connections = {
+	Players.PlayerAdded:Connect(function()
+		if teleportPage.Visible then fillList() end
+	end),
+	Players.PlayerRemoving:Connect(function()
+		task.defer(function()
+			if teleportPage.Visible then fillList() end
+		end)
+	end),
+}
+
+-- drag with mouse or finger
+local dragInput, dragStart, startPos
+main.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput, dragStart, startPos = input, input.Position, main.Position
+	end
+end)
+table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+	if not dragInput then return end
+	local isMouse = dragInput.UserInputType == Enum.UserInputType.MouseButton1
+		and input.UserInputType == Enum.UserInputType.MouseMovement
+	if input == dragInput or isMouse then
+		local delta = input.Position - dragStart
+		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+			startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end))
+table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+	if dragInput and (input == dragInput or input.UserInputType == dragInput.UserInputType) then
+		dragInput = nil
+	end
+end))
+
+close.Activated:Connect(function()
+	for _, connection in ipairs(connections) do connection:Disconnect() end
+	gui:Destroy()
+end)
